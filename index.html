@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vidrow Live · Reel Stats</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#07080c;color:#f2f3f7;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+#app{position:absolute;left:0;top:0;right:0;bottom:0;padding:3vh 3vw;box-sizing:border-box}
+#hdr{height:9vh;position:relative}
+#brand{font-size:4vh;font-weight:800;letter-spacing:.06em}
+#brand span{color:#ff3d7f}
+#title{font-size:2.4vh;color:#9aa0b4;margin-top:.6vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+#status{position:absolute;right:0;top:0;text-align:right}
+#live{font-size:2.6vh;font-weight:700;letter-spacing:.15em;color:#3ddc84}
+#live i{display:inline-block;width:1.6vh;height:1.6vh;border-radius:50%;background:#3ddc84;margin-right:1vh;vertical-align:middle}
+#live.stale{color:#ffb020}#live.stale i{background:#ffb020}
+#upd{font-size:2.2vh;color:#9aa0b4;margin-top:.8vh}
+#cards{height:40vh;margin-top:2vh;white-space:nowrap;font-size:0}
+.card{display:inline-block;vertical-align:top;width:32%;margin-right:2%;height:100%;box-sizing:border-box;padding:2.5vh 2vw;border-radius:2vh;background:#11131b;border:1px solid #1d2030;white-space:normal}
+.card:last-child{margin-right:0}
+.lab{font-size:3vh;font-weight:700;letter-spacing:.2em;color:#9aa0b4}
+.views .lab{color:#ff3d7f}.likes .lab{color:#4fa3ff}.comments .lab{color:#ffc24b}
+.big{font-size:13vh;font-weight:800;line-height:1.1;margin-top:1vh;letter-spacing:-.02em}
+.sub{font-size:2.6vh;color:#9aa0b4;margin-top:1.4vh}
+.sub b{font-weight:700}
+.up{color:#3ddc84}.dn{color:#ff5a5a}.flat{color:#9aa0b4}
+#chartwrap{height:38vh;margin-top:2.5vh;background:#11131b;border:1px solid #1d2030;border-radius:2vh;box-sizing:border-box;padding:1.5vh 1.5vw;position:relative}
+#legend{position:absolute;left:2vw;top:1.5vh;font-size:2.2vh;color:#9aa0b4;z-index:2}
+#legend span{margin-right:2vw}
+#legend i{display:inline-block;width:3vh;height:.6vh;vertical-align:middle;margin-right:.8vh}
+#chart{width:100%;height:100%;display:block}
+#msg{position:absolute;left:0;right:0;top:45%;text-align:center;font-size:3vh;color:#9aa0b4}
+</style></head>
+<body><div id="app">
+ <div id="hdr">
+  <div id="brand">VIDROW<span>.</span></div>
+  <div id="title">@theskygupta × heyaway.ai — “Negotiation toh humara birthright hai. Ab flights pe bhi!”</div>
+  <div id="status"><div id="live"><i></i>LIVE</div><div id="upd">Loading…</div></div>
+ </div>
+ <div id="cards">
+  <div class="card views"><div class="lab">VIEWS</div><div class="big" id="v">–</div><div class="sub" id="v1"></div><div class="sub" id="v2"></div></div>
+  <div class="card likes"><div class="lab">LIKES</div><div class="big" id="l">–</div><div class="sub" id="l1"></div><div class="sub" id="l2"></div></div>
+  <div class="card comments"><div class="lab">COMMENTS</div><div class="big" id="c">–</div><div class="sub" id="c1"></div><div class="sub" id="c2"></div></div>
+ </div>
+ <div id="chartwrap">
+  <div id="legend"><span><i style="background:#ff3d7f"></i>Views</span><span><i style="background:#4fa3ff"></i>Likes</span></div>
+  <svg id="chart" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="msg"></div>
+ </div>
+</div>
+<script>
+var REFRESH_MS = 60000;
+var lastOk = 0, lastRows = null;
+function $(id){return document.getElementById(id);}
+function parseCSV(t){
+  var out=[],row=[],f='',q=false,i,ch;
+  for(i=0;i<t.length;i++){ch=t.charAt(i);
+    if(q){ if(ch=='"'){ if(t.charAt(i+1)=='"'){f+='"';i++;} else q=false; } else f+=ch; }
+    else if(ch=='"') q=true; else if(ch==','){row.push(f);f='';}
+    else if(ch=='\n'||ch=='\r'){ if(ch=='\r'&&t.charAt(i+1)=='\n') i++; row.push(f);f='';out.push(row);row=[]; }
+    else f+=ch;}
+  if(f!==''||row.length){row.push(f);out.push(row);}
+  return out;
+}
+function num(s){ if(s===undefined||s===null) return null; s=String(s).replace(/,/g,'').replace(/^\s+|\s+$/g,''); if(s==='') return null;
+  var m=s.match(/^([\d.]+)\s*([KkMm]?)$/); if(!m) return null; var n=parseFloat(m[1]); var u=m[2].toLowerCase();
+  if(u=='k') n*=1e3; if(u=='m') n*=1e6; return Math.round(n); }
+function tsMs(s){ var m=String(s).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); if(!m) return null;
+  return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)) - 330*60000; }
+function fmtFull(n){ if(n===null) return '–'; var s=String(Math.abs(n)),o=''; while(s.length>3){o=','+s.slice(-3)+o;s=s.slice(0,-3);} return (n<0?'-':'')+s+o; }
+function fmtShort(n){ if(n===null) return '–'; if(n>=1e6) return (n/1e6).toFixed(n>=1e7?1:2).replace(/\.0+$/,'')+'M'; if(n>=1e5) return (n/1e3).toFixed(1).replace(/\.0$/,'')+'K'; return fmtFull(n); }
+function istClock(ms){ var d=new Date(ms+330*60000); var h=d.getUTCHours(),m=d.getUTCMinutes(),ap=h>=12?'PM':'AM'; h=h%12; if(h===0)h=12;
+  return h+':'+(m<10?'0':'')+m+' '+ap; }
+function deltaHtml(d,label){ if(d===null) return label+': <b class="flat">—</b>'; var c=d>0?'up':(d<0?'dn':'flat'); var sign=d>0?'+':(d<0?'−':'±');
+  return label+': <b class="'+c+'">'+sign+fmtFull(Math.abs(d))+'</b>'; }
+function series(rows,col){ var s=[],i,v; for(i=0;i<rows.length;i++){ v=rows[i][col]; if(v!==null) s.push({t:rows[i].t,v:v}); } return s; }
+function deltas(s){ var r={last:null,hour:null,cur:null}; if(!s.length) return r; var cur=s[s.length-1]; r.cur=cur.v;
+  if(s.length>1) r.last=cur.v-s[s.length-2].v;
+  var cut=cur.t-3900000,i,base=null; for(i=0;i<s.length;i++){ if(s[i].t>=cut){ base=s[i]; break; } }
+  if(base&&base!==cur) r.hour=cur.v-base.v; return r; }
+function setCard(k,s,short){ var d=deltas(s); $(k).innerHTML=short?fmtShort(d.cur):fmtFull(d.cur);
+  $(k+'1').innerHTML=deltaHtml(d.last,'Last update'); $(k+'2').innerHTML=deltaHtml(d.hour,'Last hour'); }
+function svgEl(n,a){ var e=document.createElementNS('http://www.w3.org/2000/svg',n),k; for(k in a) if(a.hasOwnProperty(k)) e.setAttribute(k,a[k]); return e; }
+function drawChart(vs,ls){
+  var svg=$('chart'); while(svg.firstChild) svg.removeChild(svg.firstChild);
+  var W=svg.clientWidth||svg.parentNode.clientWidth-40, H=svg.clientHeight||svg.parentNode.clientHeight-40;
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  var fs=Math.max(12,Math.round(H*0.065)), pl=fs*4.2, pr=fs*4.2, pt=fs*2.6, pb=fs*1.9;
+  var all=vs.concat(ls); if(all.length<1){ $('msg').innerHTML='Waiting for data…'; return; } $('msg').innerHTML='';
+  var t0=all[0].t,t1=all[0].t,i; for(i=0;i<all.length;i++){ if(all[i].t<t0)t0=all[i].t; if(all[i].t>t1)t1=all[i].t; }
+  if(t1-t0<600000){ t0=t1-600000; }
+  function X(t){ return pl+(t-t0)/(t1-t0)*(W-pl-pr); }
+  function rng(s){ var lo=Infinity,hi=-Infinity,j; for(j=0;j<s.length;j++){ if(s[j].v<lo)lo=s[j].v; if(s[j].v>hi)hi=s[j].v; }
+    if(!s.length) return null; var pad=(hi-lo)*0.12; if(pad<1) pad=Math.max(1,hi*0.01); return {lo:lo-pad,hi:hi+pad}; }
+  var g,k; for(k=0;k<=4;k++){ var y=pt+k*(H-pt-pb)/4; svg.appendChild(svgEl('line',{x1:pl,x2:W-pr,y1:y,y2:y,stroke:'#22263a','stroke-width':1})); }
+  var nT=5; for(k=0;k<=nT;k++){ var tt=t0+(t1-t0)*k/nT; var tx=svgEl('text',{x:X(tt),y:H-fs*0.4,fill:'#7d8399','font-size':fs,'text-anchor':'middle'}); tx.appendChild(document.createTextNode(istClock(tt))); svg.appendChild(tx); }
+  function line(s,color,side){ var r=rng(s); if(!r) return; function Y(v){ return pt+(1-(v-r.lo)/(r.hi-r.lo))*(H-pt-pb); }
+    for(k=0;k<=4;k++){ var val=r.hi-(r.hi-r.lo)*k/4; var lt=svgEl('text',{x:side=='l'?pl-fs*0.4:W-pr+fs*0.4,y:pt+k*(H-pt-pb)/4+fs*0.35,fill:color,'font-size':fs,'text-anchor':side=='l'?'end':'start'}); lt.appendChild(document.createTextNode(fmtShort(Math.round(val)))); svg.appendChild(lt); }
+    var d='',j; for(j=0;j<s.length;j++) d+=(j?'L':'M')+X(s[j].t).toFixed(1)+' '+Y(s[j].v).toFixed(1);
+    if(s.length>1) svg.appendChild(svgEl('path',{d:d,fill:'none',stroke:color,'stroke-width':Math.max(3,fs*0.25),'stroke-linejoin':'round','stroke-linecap':'round'}));
+    var lp=s[s.length-1]; svg.appendChild(svgEl('circle',{cx:X(lp.t),cy:Y(lp.v),r:Math.max(5,fs*0.4),fill:color})); }
+  line(vs,'#ff3d7f','l'); line(ls,'#4fa3ff','r');
+}
+function render(rows){
+  var vs=series(rows,'v'),ls=series(rows,'l'),cs=series(rows,'c');
+  setCard('v',vs,true); setCard('l',ls,false); setCard('c',cs,false);
+  var lastT=rows.length?rows[rows.length-1].t:null;
+  $('upd').innerHTML= lastT? 'Updated '+istClock(lastT)+' IST' : 'No data yet';
+  var stale = !lastT || (new Date().getTime()-lastT > 20*60000) || (new Date().getTime()-lastOk > 5*60000);
+  $('live').className=stale?'stale':''; $('live').innerHTML='<i></i>'+(stale?'DELAYED':'LIVE');
+  drawChart(vs,ls);
+}
+var SOURCES=['https://docs.google.com/spreadsheets/d/1LnOajMgs5x-N7BjZUV4vPW6ZM__WZ-xPZ23ijMfncm0/gviz/tq?tqx=out:csv&sheet=Metrics','data.csv'];
+var srcIdx=0;
+function load(tries){
+  if(tries===undefined) tries=0;
+  var url=SOURCES[srcIdx]; url+=(url.indexOf('?')<0?'?':'&')+'t='+new Date().getTime();
+  var x=new XMLHttpRequest(); x.open('GET',url,true);
+  x.onreadystatechange=function(){ if(x.readyState!==4) return;
+    var ok=x.status===200 && /^\s*"?Timestamp/.test(x.responseText);
+    if(!ok && tries<SOURCES.length-1){ srcIdx=(srcIdx+1)%SOURCES.length; load(tries+1); return; }
+    if(ok){ var a=parseCSV(x.responseText),rows=[],i,r,t; for(i=1;i<a.length;i++){ r=a[i]; t=tsMs(r[0]); if(t===null) continue;
+        rows.push({t:t,l:num(r[1]),v:num(r[2]),c:num(r[3])}); }
+      rows.sort(function(p,q){return p.t-q.t;}); lastOk=new Date().getTime(); lastRows=rows; render(rows);
+    } else if(lastRows){ render(lastRows); } else { $('upd').innerHTML='Connecting…'; } };
+  x.send();
+}
+load(); setInterval(function(){load();},REFRESH_MS);
+window.onresize=function(){ if(lastRows) render(lastRows); };
+</script></body></html>
