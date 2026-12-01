@@ -30,11 +30,15 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #legend i{display:inline-block;width:3vh;height:.6vh;vertical-align:middle;margin-right:.8vh}
 #chart{width:100%;height:100%;display:block}
 #msg{position:absolute;left:0;right:0;top:45%;text-align:center;font-size:3vh;color:#9aa0b4}
+#fsbtn{position:absolute;right:16vw;top:.5vh;font-size:2.6vh;font-weight:700;color:#07080c;background:#f2f3f7;border:0.4vh solid #f2f3f7;border-radius:1.2vh;padding:1.4vh 2.4vw;cursor:pointer;outline:none;font-family:inherit;transition:opacity .6s}
+#fsbtn:focus{border-color:#ffc24b;box-shadow:0 0 0 0.6vh #ffc24b}
+#fsbtn.hide{opacity:0.04}
 </style></head>
 <body><div id="app">
  <div id="hdr">
   <div id="brand">VIDROW<span>.</span></div>
   <div id="title">@theskygupta × heyaway.ai — “Negotiation toh humara birthright hai. Ab flights pe bhi!”</div>
+  <button id="fsbtn" type="button" autofocus style="display:none">Full screen</button>
   <div id="status"><div id="live"><i></i>LIVE</div><div id="upd">Loading…</div></div>
  </div>
  <div id="cards">
@@ -127,4 +131,22 @@ function load(tries){
 }
 load(); setInterval(function(){load();},REFRESH_MS);
 window.onresize=function(){ if(lastRows) render(lastRows); };
+
+(function(){
+  var d=document, b=$('fsbtn'), el=d.documentElement, timer=null;
+  var req=el.requestFullscreen||el.webkitRequestFullscreen||el.webkitRequestFullScreen||el.mozRequestFullScreen||el.msRequestFullscreen;
+  var ex=d.exitFullscreen||d.webkitExitFullscreen||d.webkitCancelFullScreen||d.mozCancelFullScreen||d.msExitFullscreen;
+  if(!req||!ex) return;
+  function isFs(){ return !!(d.fullscreenElement||d.webkitFullscreenElement||d.webkitCurrentFullScreenElement||d.mozFullScreenElement||d.msFullscreenElement); }
+  function wake(){ b.className=''; if(timer) clearTimeout(timer); if(isFs()) timer=setTimeout(function(){ b.className='hide'; },4000); }
+  function update(){ b.innerHTML=isFs()?'Exit full screen':'Full screen'; wake(); }
+  function toggle(){ try{ var r=isFs()?ex.call(d):req.call(el); if(r&&r['catch']) r['catch'](function(){}); }catch(e){} }
+  b.style.display='block';
+  b.onclick=function(){ toggle(); };
+  var evs=['fullscreenchange','webkitfullscreenchange','mozfullscreenchange','MSFullscreenChange'],i;
+  for(i=0;i<evs.length;i++) d.addEventListener(evs[i],update,false);
+  var acts=['keydown','mousemove','mousedown','touchstart'];
+  for(i=0;i<acts.length;i++) d.addEventListener(acts[i],function(){ wake(); if(d.activeElement!==b) try{ b.focus(); }catch(e){} },false);
+  try{ b.focus(); }catch(e){}
+})();
 </script></body></html>
